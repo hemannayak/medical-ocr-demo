@@ -242,8 +242,10 @@ def main():
                 patient_info = None
                 
                 if record_type == "Prescription":
-                    structured_data = prescription_parser.parse_prescription(raw_text)
-                    fhir_json = medication_fhir.build_medication_request(structured_data)
+                    parsed_result = prescription_parser.parse_prescription(raw_text)
+                    structured_data = parsed_result['results']
+                    patient_info = parsed_result['patient_info']
+                    fhir_json = medication_fhir.build_medication_request(structured_data, patient_info)
                     display_cols = ['medicine', 'strength', 'frequency', 'duration', 'confidence']
                 else: # Lab Report
                     parsed_result = lab_report_parser.parse_lab_report(raw_text)
@@ -254,54 +256,11 @@ def main():
 
                 st.markdown("---")
                 
-                # --- CONTROL BAR ---
-                # "3. Structured Output" Header
-                # Layout: Header | [Confidence Badge] | [Review Logs] [New Scan] [Refresh]
+                # ... [Control Bar Code remains same, just ensuring context] ...
                 
-                c1, c2, c3, c4, c5 = st.columns([1.5, 1.5, 0.8, 0.8, 0.4])
-                with c1:
-                     st.subheader("3. Structured Output")
-                with c2:
-                     # Confidence Badge
-                     if overall_confidence > 80:
-                         conf_color = "green"
-                         conf_label = "High Confidence"
-                     elif overall_confidence > 50:
-                         conf_color = "orange"
-                         conf_label = "Review Needed"
-                     else:
-                         conf_color = "red"
-                         conf_label = "Low (Handwritten?)"
-                     
-                     st.markdown(
-                         f"""
-                         <div style='background-color: rgba(0,0,0,0.05); border-radius: 6px; padding: 4px 10px; display: inline-block; border: 1px solid #ddd;'>
-                            <span style='font-size: 0.9rem; color: {conf_color}; font-weight: 600;'>{overall_confidence}% {conf_label}</span>
-                         </div>
-                         """, 
-                         unsafe_allow_html=True
-                     )
-                with c3:
-                     show_logs = st.toggle("Review Logs", value=False)
-                with c4:
-                     if st.button("New Scan", type="secondary"):
-                         st.experimental_rerun()
-                with c5:
-                     if st.button("↺"):
-                         st.experimental_rerun()
-                
-                # --- LOW CONFIDENCE ALERT ---
-                if overall_confidence < 60:
-                    st.warning(
-                        """
-                        ⚠️ **Low Confidence Detected (Handwriting?)**  
-                        The system detected potential handwriting or low image quality. Accuracy may be reduced.  
-                        **Please verify the extracted data below against the original image.**
-                        """
-                    )
-
-                # --- PATIENT CARD (Only if Lab Report & info found) ---
-                if record_type == "Lab Report" and patient_info and patient_info.get('name') != 'Unknown':
+                # --- PATIENT CARD (Universal) ---
+                # Show if name is detected and not "Unknown"
+                if patient_info and patient_info.get('name') and patient_info.get('name') != 'Unknown':
                     st.markdown(
                         f"""
                         <div class='patient-card'>

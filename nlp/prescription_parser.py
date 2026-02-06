@@ -3,21 +3,49 @@ from nlp.confidence_scoring import calculate_field_confidence
 
 def parse_prescription(text):
     """
-    Parses OCR text to extract prescription details.
+    Parses OCR text to extract prescription details and patient info.
+    Returns: {'results': [], 'patient_info': {}}
     """
     structured_data = []
+    patient_info = {
+        "name": "Unknown",
+        "age": "N/A",
+        "sex": "N/A",
+        "ref_by": "N/A"
+    }
     
     lines = text.split('\n')
     
-    current_entry = None
-    
+    # --- PATIENT INFO EXTRACTION (Heuristic Start) ---
+    # Look for Name, Age, Sex in the first few lines
+    for i in range(min(len(lines), 10)):
+        line = lines[i].strip()
+        
+        # Name
+        if patient_info["name"] == "Unknown":
+            name_match = re.search(r'(?:Name|Patient Name|Pt Name|Mr\.|Ms\.|Mrs\.)[\s.:-]+([A-Za-z\s]+)', line, re.IGNORECASE)
+            if name_match:
+                patient_info["name"] = name_match.group(1).strip()
+                
+        # Age
+        if patient_info["age"] == "N/A":
+            age_match = re.search(r'(?:Age|Yrs|Years)[\s.:-]*(\d{1,3})', line, re.IGNORECASE)
+            if age_match:
+                patient_info["age"] = age_match.group(1).strip()
+        
+        # Sex
+        if patient_info["sex"] == "N/A":
+            sex_match = re.search(r'\b(Male|Female|M|F)\b', line, re.IGNORECASE)
+            if sex_match:
+                val = sex_match.group(1).upper()
+                patient_info["sex"] = "Male" if val in ['M', 'MALE'] else "Female"
+
+    # --- MEDICINE PARSING ---
     for line in lines:
         line = line.strip()
         if not line:
             continue
             
-        # Reuse logic from V1 but refined and creating a list of meds
-        
         # Regex for Strength
         strength_match = re.search(r'(\d+(\.\d+)?)\s*(mg|g|ml|mcg|tab|cap)?', line, re.IGNORECASE)
         
@@ -69,4 +97,7 @@ def parse_prescription(text):
             if entry['medicine'] != "Unknown" and len(entry['medicine']) > 2:
                  structured_data.append(entry)
 
-    return structured_data
+    return {
+        'results': structured_data,
+        'patient_info': patient_info
+    }
