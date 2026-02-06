@@ -222,8 +222,23 @@ def main():
                     display_cols = ['test_name', 'value', 'unit', 'reference_range', 'flag', 'confidence']
 
                 st.markdown("---")
-                st.markdown("## 📊 Digitization Results")
                 
+                # --- CONTROL BAR ---
+                # "3. Structured Output" Header
+                # Layout: Header | [Review Logs] [New Scan] [Refresh]
+                
+                c1, c2, c3, c4 = st.columns([2, 1, 1, 0.5])
+                with c1:
+                     st.subheader("3. Structured Output")
+                with c2:
+                     show_logs = st.toggle("Review Logs", value=False)
+                with c3:
+                     if st.button("New Scan", type="secondary"):
+                         st.experimental_rerun()
+                with c4:
+                     if st.button("↺"):
+                         st.experimental_rerun()
+
                 # --- PATIENT CARD (Only if Lab Report & info found) ---
                 if record_type == "Lab Report" and patient_info and patient_info.get('name') != 'Unknown':
                     st.markdown(
@@ -241,9 +256,17 @@ def main():
                     )
 
                 # --- RESULTS TABS ---
-                res_tab1, res_tab2 = st.tabs(["Structured Data", "FHIR Interoperability"])
+                # User requested: FHIR JSON, CSV Export, Raw Text
+                # We will map these to tabs
                 
-                with res_tab1:
+                tab_labels = ["Structured Data", "FHIR JSON", "CSV Export"]
+                if show_logs:
+                    tab_labels.append("Raw Text / Logs")
+                
+                tabs = st.tabs(tab_labels)
+                
+                # Tab 1: Structured Data (Default View)
+                with tabs[0]:
                     if structured_data:
                         st.markdown("<div class='card'>", unsafe_allow_html=True)
                         
@@ -254,42 +277,64 @@ def main():
                             color = '#fee2e2' if val < 50 else '#dcfce7' 
                             return f'background-color: {color}; color: #1e293b'
                         
-                        st.dataframe(
-                            df[display_cols].style.map(color_coding, subset=['confidence']),
-                            use_container_width=True,
-                            hide_index=True
-                        )
-                        
-                        # CSV Download
-                        csv = df.to_csv(index=False).encode('utf-8')
-                        st.download_button(
-                            "📥 Download as CSV",
-                            csv,
-                            f"{record_type}_data.csv",
-                            "text/csv",
-                            key='dl_csv'
-                        )
+                        # Check if columns exist before applying style
+                        # If 'confidence' is missing (edge case), simply show
+                        if 'confidence' in df.columns:
+                            st.dataframe(
+                                df[display_cols].style.map(color_coding, subset=['confidence']),
+                                use_container_width=True,
+                                hide_index=True
+                            )
+                        else:
+                             st.dataframe(df, use_container_width=True)
+
                         st.markdown("</div>", unsafe_allow_html=True)
                     else:
                         st.warning("⚠️ No structured data extracted. Please try a clearer image.")
 
-                with res_tab2:
+                # Tab 2: FHIR JSON
+                with tabs[1]:
                     st.markdown("<div class='card'>", unsafe_allow_html=True)
-                    st.markdown("**FHIR R4 Resource (JSON)**")
                     st.code(fhir_json, language="json")
-                    st.download_button(
-                        "📥 Download FHIR JSON",
-                        fhir_json,
-                        "fhir_resource.json",
-                        "application/json",
-                        key='dl_json'
-                    )
                     st.markdown("</div>", unsafe_allow_html=True)
+
+                # Tab 3: CSV Export
+                with tabs[2]:
+                    st.markdown("<div class='card'>", unsafe_allow_html=True)
+                    st.markdown("### Download Data")
+                    st.markdown("Export the structured findings for external analysis.")
                     
-                # Debug Info Expander (Hidden by default for demo)
-                with st.expander("🛠️ Developer View (Raw OCR)"):
-                    st.caption(f"Confidence Score: {overall_confidence}%")
-                    st.text(raw_text)
+                    if structured_data:
+                        csv = pd.DataFrame(structured_data).to_csv(index=False).encode('utf-8')
+                        st.download_button(
+                            "📥 Download CSV",
+                            csv,
+                            f"{record_type}_data.csv",
+                            "text/csv",
+                            key='dl_csv_tab'
+                        )
+                        
+                        st.markdown("### FHIR Resource")
+                        st.download_button(
+                            "📥 Download FHIR JSON",
+                            fhir_json,
+                            "fhir_resource.json",
+                            "application/json",
+                            key='dl_json_tab'
+                        )
+                    else:
+                        st.info("No data to export.")
+                    st.markdown("</div>", unsafe_allow_html=True)
+
+                # Tab 4: Raw Text (Conditional)
+                if show_logs:
+                    with tabs[3]:
+                        st.markdown("<div class='card'>", unsafe_allow_html=True)
+                        st.markdown("**System Logs & Raw OCR**")
+                        st.text_area("Raw Output", raw_text, height=300)
+                        st.audio("https://upload.wikimedia.org/wikipedia/commons/b/b9/Beep09.ogg") # Subtle beep for 'log access' effect? Optional.
+                        st.caption(f"Confidence Score: {overall_confidence}%")
+                        st.markdown("</div>", unsafe_allow_html=True)
 
 if __name__ == "__main__":
     main()
