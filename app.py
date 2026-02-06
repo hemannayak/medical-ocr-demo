@@ -246,17 +246,23 @@ def main():
                 structured_data = []
                 fhir_json = ""
                 patient_info = None
+                doctor_info = None
                 
                 if record_type == "Prescription":
                     parsed_result = prescription_parser.parse_prescription(raw_text)
                     structured_data = parsed_result['results']
                     patient_info = parsed_result['patient_info']
+                    doctor_info = parsed_result.get('doctor_info')
                     fhir_json = medication_fhir.build_medication_request(structured_data, patient_info)
                     display_cols = ['medicine', 'strength', 'frequency', 'duration', 'confidence']
                 else: # Lab Report
                     parsed_result = lab_report_parser.parse_lab_report(raw_text)
                     structured_data = parsed_result['results']
                     patient_info = parsed_result['patient_info']
+                    # Lab reports might not have full doctor info structure yet, but we can map ref_by
+                    if patient_info.get('ref_by') != 'Unknown':
+                         doctor_info = {'name': patient_info.get('ref_by'), 'qualification': 'Unknown', 'specialization': 'Unknown'}
+                    
                     fhir_json = observation_fhir.build_observation(structured_data, patient_info)
                     display_cols = ['test_name', 'value', 'unit', 'reference_range', 'flag', 'confidence']
                 
@@ -267,6 +273,7 @@ def main():
                     'overall_confidence': overall_confidence,
                     'structured_data': structured_data,
                     'patient_info': patient_info,
+                    'doctor_info': doctor_info,
                     'fhir_json': fhir_json,
                     'display_cols': display_cols
                 }
@@ -281,6 +288,7 @@ def main():
         overall_confidence = data['overall_confidence']
         structured_data = data['structured_data']
         patient_info = data['patient_info']
+        doctor_info = data.get('doctor_info')
         fhir_json = data['fhir_json']
         display_cols = data['display_cols']
 
@@ -336,21 +344,40 @@ def main():
                 """
             )
 
-        # --- PATIENT CARD ---
-        if patient_info and patient_info.get('name') and patient_info.get('name') != 'Unknown':
-            st.markdown(
-                f"""
-                <div class='patient-card'>
-                    <div class='patient-avatar'>👤</div>
-                    <div>
-                        <div style='font-size: 1.5rem; font-weight: 700;'>{patient_info.get('name')}</div>
-                        <div style='opacity: 0.9;'>{patient_info.get('age', 'N/A')} • {patient_info.get('sex', 'N/A')}</div>
-                        <div style='font-size: 0.9rem; opacity: 0.8; margin-top: 4px;'>Ref By: {patient_info.get('ref_by', 'N/A')}</div>
+        # --- INFO CARDS (Patient & Doctor) ---
+        kp1, kp2 = st.columns(2)
+        
+        with kp1:
+            if patient_info and patient_info.get('name') and patient_info.get('name') != 'Unknown':
+                st.markdown(
+                    f"""
+                    <div class='patient-card' style='background: linear-gradient(135deg, #1E40AF 0%, #1e3a8a 100%);'>
+                        <div class='patient-avatar'>👤</div>
+                        <div>
+                            <div style='font-size: 1.1rem; color: #cbd5e1; text-transform: uppercase; letter-spacing: 1px; font-size: 0.8rem;'>Patient</div>
+                            <div style='font-size: 1.4rem; font-weight: 700;'>{patient_info.get('name')}</div>
+                            <div style='opacity: 0.9;'>{patient_info.get('age', 'N/A')} • {patient_info.get('sex', 'N/A')}</div>
+                        </div>
                     </div>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
+                    """,
+                    unsafe_allow_html=True
+                )
+        
+        with kp2:
+             if doctor_info and doctor_info.get('name') and doctor_info.get('name') != 'Unknown':
+                 st.markdown(
+                    f"""
+                    <div class='patient-card' style='background: linear-gradient(135deg, #047857 0%, #065f46 100%);'>
+                        <div class='patient-avatar'>👨‍⚕️</div>
+                        <div>
+                            <div style='font-size: 1.1rem; color: #a7f3d0; text-transform: uppercase; letter-spacing: 1px; font-size: 0.8rem;'>Doctor</div>
+                            <div style='font-size: 1.4rem; font-weight: 700;'>Dr. {doctor_info.get('name').replace('Dr.', '').strip()}</div>
+                            <div style='opacity: 0.9;'>{doctor_info.get('qualification', '')} • {doctor_info.get('specialization', '')}</div>
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
 
         # --- RESULTS TABS ---
         tab_labels = ["Structured Data", "FHIR JSON", "CSV Export"]

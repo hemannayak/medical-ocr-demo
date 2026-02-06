@@ -16,16 +16,49 @@ def parse_prescription(text):
     
     lines = text.split('\n')
     
-    # --- PATIENT INFO EXTRACTION (Heuristic Start) ---
-    # Look for Name, Age, Sex in the first few lines
-    for i in range(min(len(lines), 10)):
+    # --- DOCTOR INFO EXTRACTION ---
+    doctor_info = {
+        "name": "Unknown",
+        "qualification": "Unknown",
+        "specialization": "Unknown"
+    }
+
+    # Heuristic: Doctor info is usually at the very top
+    for i in range(min(len(lines), 5)):
+        line = lines[i].strip()
+        
+        # Name (Prefixes)
+        if doctor_info["name"] == "Unknown":
+            doc_match = re.search(r'(?:Dr\.|Doctor|Consultant)\s*[:\-\.]*\s*([A-Za-z\s\.]+)', line, re.IGNORECASE)
+            if doc_match:
+                doctor_info["name"] = doc_match.group(1).strip()
+        
+        # Qualification (Common degrees)
+        if doctor_info["qualification"] == "Unknown":
+            qual_match = re.search(r'\b(MBBS|MD|MS|BAMS|BHMS|DNB|BDS|M\.D\.|M\.S\.)\b', line, re.IGNORECASE)
+            if qual_match:
+                doctor_info["qualification"] = qual_match.group(0).upper()
+                
+        # Specialization
+        if doctor_info["specialization"] == "Unknown":
+            spec_match = re.search(r'\b(Cardiologist|Dermatologist|Gynecologist|Pediatrician|General Physician|Surgeon|Neurologist|Orthopedic|Dentist|Consultant)\b', line, re.IGNORECASE)
+            if spec_match:
+                doctor_info["specialization"] = spec_match.group(0).title()
+
+    # --- PATIENT INFO EXTRACTION ---
+    # Look for Name, Age, Sex in the first few lines (shifted slightly finding range)
+    for i in range(min(len(lines), 15)):
         line = lines[i].strip()
         
         # Name
         if patient_info["name"] == "Unknown":
+            # Avoid matching Doctor's name again if possible, or ensure it says "Patient"
             name_match = re.search(r'(?:Name|Patient Name|Pt Name|Mr\.|Ms\.|Mrs\.)[\s.:-]+([A-Za-z\s]+)', line, re.IGNORECASE)
             if name_match:
-                patient_info["name"] = name_match.group(1).strip()
+                extracted_name = name_match.group(1).strip()
+                # Simple check to ensure it's not the doctor's name
+                if "Dr" not in extracted_name and extracted_name != doctor_info["name"]:
+                    patient_info["name"] = extracted_name
                 
         # Age
         if patient_info["age"] == "N/A":
@@ -99,5 +132,6 @@ def parse_prescription(text):
 
     return {
         'results': structured_data,
-        'patient_info': patient_info
+        'patient_info': patient_info,
+        'doctor_info': doctor_info
     }

@@ -108,8 +108,9 @@ def parse_lab_report(text):
             if len(test_name) < 2:
                 continue
 
-            # Unit Extraction
-            unit_match = re.search(r'(g/dL|mg/dL|%|/cumm|fL|pg|IU/L|mm/hr|million/cumm|cells/cumm)', post_text, re.IGNORECASE)
+            # Unit Extraction (Expanded List for robustness)
+            # Includes: g/dL, mg/dL, %, /cumm, fL, pg, IU/L, mm/hr, million/cumm, cells/cumm, mmol/L, ng/mL, mEq/L
+            unit_match = re.search(r'(g/dL|mg/dL|%|/cumm|fL|pg|IU/L|mm/hr|million/cumm|cells/cumm|mmol/L|ng/mL|mEq/L|mg/L|U/L)', post_text, re.IGNORECASE)
             unit = unit_match.group(0) if unit_match else "Unknown"
             
             # Reference Range Extraction

@@ -26,13 +26,13 @@ def extract_text_from_image(image_file, preprocess=True):
             image = preprocess_image(image)
 
         # 1. Get raw text with layout preserved (Vital for parsers)
-        # --psm 6 is good for sparse blocks, but default (3) is often safer for full docs.
-        # Let's try default first, or psm 6 if line structures are simple.
-        # For general purpose, removing specific config unless needed.
-        text = pytesseract.image_to_string(image)
+        # Using --psm 6 (Assume a single uniform block of text) is critical for Lab Reports
+        # as it preserves the physical layout (rows/columns) much better than default.
+        custom_config = r'--psm 6'
+        text = pytesseract.image_to_string(image, config=custom_config)
 
         # 2. Get data for confidence calculation
-        data = pytesseract.image_to_data(image, output_type=pytesseract.Output.DICT)
+        data = pytesseract.image_to_data(image, output_type=pytesseract.Output.DICT, config=custom_config)
         
         # Calculate average confidence of non-empty words
         confidences = [int(conf) for conf, word in zip(data['conf'], data['text']) if word.strip()]
