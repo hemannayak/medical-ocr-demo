@@ -182,12 +182,43 @@ def main():
         # Sample Data Logic (Hidden unless empty)
         if not (image_to_process or pdf_file):
             if st.button("Use Sample Lab Report (Demo)"):
-                sample_path = os.path.join("sample_inputs", "printed_lab_report.pdf") # Prefer PDF if available
-                # Logic to load sample (simulated via reopening logic would be complex, 
-                # for demo simple is better)
-                pass 
+                sample_path = os.path.join("sample_inputs", "printed_lab_report.pdf")
+                # Fallback to image if PDF missing, but we prefer PDF for this demo scenario if it was the one used before
+                # Let's check what exists
+                if not os.path.exists(sample_path):
+                     # Try the jpg
+                     sample_path = os.path.join("sample_inputs", "prescription.jpg") # Renaming this variable broadly
+                
+                if os.path.exists(sample_path):
+                    st.session_state['active_sample'] = sample_path
+                    st.session_state['demo_record_type'] = "Lab Report" # Force this mode
+                    st.experimental_rerun()
+                else:
+                    st.error(f"Sample file not found at {sample_path}")
             
         st.markdown("</div>", unsafe_allow_html=True)
+
+    # Check for demo state
+    if 'active_sample' in st.session_state and 'demo_record_type' in st.session_state:
+         # Override inputs for demo mode
+         path = st.session_state['active_sample']
+         if path.lower().endswith('.pdf'):
+              # Mock a file object for pdf? 
+              # Better to open binary
+              pdf_file = open(path, "rb") 
+              # PDF file object needs to be closed or handled carefully, 
+              # but for demo read is fine.
+         else:
+              image_to_process = Image.open(path)
+         
+         # Force the radio button visual might be hard without logic, but we can set the processing variable
+         record_type = st.session_state['demo_record_type']
+         
+         # Add a "Clear Demo" button
+         if st.button("❌ Clear Demo Data", type="secondary"):
+             del st.session_state['active_sample']
+             del st.session_state['demo_record_type']
+             st.experimental_rerun()
 
     # --- Action ---
     if image_to_process or pdf_file:
@@ -258,6 +289,16 @@ def main():
                 with c5:
                      if st.button("↺"):
                          st.experimental_rerun()
+                
+                # --- LOW CONFIDENCE ALERT ---
+                if overall_confidence < 60:
+                    st.warning(
+                        """
+                        ⚠️ **Low Confidence Detected (Handwriting?)**  
+                        The system detected potential handwriting or low image quality. Accuracy may be reduced.  
+                        **Please verify the extracted data below against the original image.**
+                        """
+                    )
 
                 # --- PATIENT CARD (Only if Lab Report & info found) ---
                 if record_type == "Lab Report" and patient_info and patient_info.get('name') != 'Unknown':
