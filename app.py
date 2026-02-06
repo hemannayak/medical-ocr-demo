@@ -205,11 +205,15 @@ def main():
          if path.lower().endswith('.pdf'):
               # Mock a file object for pdf? 
               # Better to open binary
-              pdf_file = open(path, "rb") 
-              # PDF file object needs to be closed or handled carefully, 
-              # but for demo read is fine.
+              try:
+                  pdf_file = open(path, "rb") 
+              except:
+                  pass
          else:
-              image_to_process = Image.open(path)
+              try:
+                  image_to_process = Image.open(path)
+              except:
+                  pass
          
          # Force the radio button visual might be hard without logic, but we can set the processing variable
          record_type = st.session_state['demo_record_type']
@@ -218,14 +222,16 @@ def main():
          if st.button("❌ Clear Demo Data", type="secondary"):
              del st.session_state['active_sample']
              del st.session_state['demo_record_type']
+             if 'digitized_data' in st.session_state:
+                 del st.session_state['digitized_data']
              st.experimental_rerun()
 
     # --- Action ---
     if image_to_process or pdf_file:
-        if st.button("✨ Digitize Information", type="primary"):
-            
+        start_processing = st.button("✨ Digitize Information", type="primary")
+        
+        if start_processing:
             with st.spinner("Analyzing document structure and extracting clinical entities..."):
-                
                 # PROCESSING PIPELINE
                 # 1. OCR
                 if pdf_file:
@@ -253,108 +259,156 @@ def main():
                     patient_info = parsed_result['patient_info']
                     fhir_json = observation_fhir.build_observation(structured_data, patient_info)
                     display_cols = ['test_name', 'value', 'unit', 'reference_range', 'flag', 'confidence']
-
-                st.markdown("---")
                 
-                # ... [Control Bar Code remains same, just ensuring context] ...
+                # Store in Session State
+                st.session_state['digitized_data'] = {
+                    'record_type': record_type,
+                    'raw_text': raw_text,
+                    'overall_confidence': overall_confidence,
+                    'structured_data': structured_data,
+                    'patient_info': patient_info,
+                    'fhir_json': fhir_json,
+                    'display_cols': display_cols
+                }
+
+    # --- RESULTS DISPLAY (Persistent) ---
+    if 'digitized_data' in st.session_state:
+        data = st.session_state['digitized_data']
+        
+        # Unpack
+        res_record_type = data['record_type']
+        raw_text = data['raw_text']
+        overall_confidence = data['overall_confidence']
+        structured_data = data['structured_data']
+        patient_info = data['patient_info']
+        fhir_json = data['fhir_json']
+        display_cols = data['display_cols']
+
+        st.markdown("---")
+        
+        # --- CONTROL BAR ---
+        c1, c2, c3, c4, c5 = st.columns([1.5, 1.5, 0.8, 0.8, 0.4])
+        with c1:
+                st.subheader("3. Structured Output")
+        with c2:
+                # Confidence Badge
+                if overall_confidence > 80:
+                    conf_color = "green"
+                    conf_label = "High Confidence"
+                elif overall_confidence > 50:
+                    conf_color = "orange"
+                    conf_label = "Review Needed"
+                else:
+                    conf_color = "red"
+                    conf_label = "Low (Handwritten?)"
                 
-                # --- PATIENT CARD (Universal) ---
-                # Show if name is detected and not "Unknown"
-                if patient_info and patient_info.get('name') and patient_info.get('name') != 'Unknown':
-                    st.markdown(
-                        f"""
-                        <div class='patient-card'>
-                            <div class='patient-avatar'>👤</div>
-                            <div>
-                                <div style='font-size: 1.5rem; font-weight: 700;'>{patient_info.get('name')}</div>
-                                <div style='opacity: 0.9;'>{patient_info.get('age', 'N/A')} • {patient_info.get('sex', 'N/A')}</div>
-                                <div style='font-size: 0.9rem; opacity: 0.8; margin-top: 4px;'>Ref By: {patient_info.get('ref_by', 'N/A')}</div>
-                            </div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True
-                    )
+                st.markdown(
+                    f"""
+                    <div style='background-color: rgba(0,0,0,0.05); border-radius: 6px; padding: 4px 10px; display: inline-block; border: 1px solid #ddd;'>
+                    <span style='font-size: 0.9rem; color: {conf_color}; font-weight: 600;'>{overall_confidence}% {conf_label}</span>
+                    </div>
+                    """, 
+                    unsafe_allow_html=True
+                )
+        with c3:
+                show_logs = st.toggle("Review Logs", value=False)
+        with c4:
+                # Reset button
+                if st.button("New Scan", type="secondary"):
+                    if 'digitized_data' in st.session_state:
+                         del st.session_state['digitized_data']
+                    if 'active_sample' in st.session_state:
+                         del st.session_state['active_sample']
+                    if 'demo_record_type' in st.session_state:
+                         del st.session_state['demo_record_type']
+                    st.experimental_rerun()
+        with c5:
+                if st.button("↺"):
+                    st.experimental_rerun()
+        
+        # --- LOW CONFIDENCE ALERT ---
+        if overall_confidence < 60:
+            st.warning(
+                """
+                ⚠️ **Low Confidence Detected (Handwriting?)**  
+                The system detected potential handwriting or low image quality. Accuracy may be reduced.  
+                **Please verify the extracted data below against the original image.**
+                """
+            )
 
-                # --- RESULTS TABS ---
-                # User requested: FHIR JSON, CSV Export, Raw Text
-                # We will map these to tabs
+        # --- PATIENT CARD ---
+        if patient_info and patient_info.get('name') and patient_info.get('name') != 'Unknown':
+            st.markdown(
+                f"""
+                <div class='patient-card'>
+                    <div class='patient-avatar'>👤</div>
+                    <div>
+                        <div style='font-size: 1.5rem; font-weight: 700;'>{patient_info.get('name')}</div>
+                        <div style='opacity: 0.9;'>{patient_info.get('age', 'N/A')} • {patient_info.get('sex', 'N/A')}</div>
+                        <div style='font-size: 0.9rem; opacity: 0.8; margin-top: 4px;'>Ref By: {patient_info.get('ref_by', 'N/A')}</div>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
+        # --- RESULTS TABS ---
+        tab_labels = ["Structured Data", "FHIR JSON", "CSV Export"]
+        if show_logs:
+            tab_labels.append("Raw Text / Logs")
+        
+        tabs = st.tabs(tab_labels)
+        
+        # Tab 1: Structured Data
+        with tabs[0]:
+            if structured_data:
+                st.markdown("<div class='card'>", unsafe_allow_html=True)
+                df = pd.DataFrame(structured_data)
+                def color_coding(val):
+                    color = '#fee2e2' if val < 50 else '#dcfce7' 
+                    return f'background-color: {color}; color: #1e293b'
                 
-                tab_labels = ["Structured Data", "FHIR JSON", "CSV Export"]
-                if show_logs:
-                    tab_labels.append("Raw Text / Logs")
+                # Check for columns
+                valid_cols = [c for c in display_cols if c in df.columns]
                 
-                tabs = st.tabs(tab_labels)
-                
-                # Tab 1: Structured Data (Default View)
-                with tabs[0]:
-                    if structured_data:
-                        st.markdown("<div class='card'>", unsafe_allow_html=True)
-                        
-                        # Dataframe with styling
-                        df = pd.DataFrame(structured_data)
-                        
-                        def color_coding(val):
-                            color = '#fee2e2' if val < 50 else '#dcfce7' 
-                            return f'background-color: {color}; color: #1e293b'
-                        
-                        # Check if columns exist before applying style
-                        # If 'confidence' is missing (edge case), simply show
-                        if 'confidence' in df.columns:
-                            st.dataframe(
-                                df[display_cols].style.map(color_coding, subset=['confidence']),
-                                use_container_width=True,
-                                hide_index=True
-                            )
-                        else:
-                             st.dataframe(df, use_container_width=True)
+                if 'confidence' in df.columns:
+                    try:
+                        st.dataframe(df[valid_cols].style.map(color_coding, subset=['confidence']), use_container_width=True, hide_index=True)
+                    except:
+                        st.dataframe(df, use_container_width=True)
+                else:
+                        st.dataframe(df, use_container_width=True)
+                st.markdown("</div>", unsafe_allow_html=True)
+            else:
+                st.warning("⚠️ No structured data extracted. Please try a clearer image.")
 
-                        st.markdown("</div>", unsafe_allow_html=True)
-                    else:
-                        st.warning("⚠️ No structured data extracted. Please try a clearer image.")
+        # Tab 2: FHIR JSON
+        with tabs[1]:
+            st.markdown("<div class='card'>", unsafe_allow_html=True)
+            st.code(fhir_json, language="json")
+            st.markdown("</div>", unsafe_allow_html=True)
 
-                # Tab 2: FHIR JSON
-                with tabs[1]:
-                    st.markdown("<div class='card'>", unsafe_allow_html=True)
-                    st.code(fhir_json, language="json")
-                    st.markdown("</div>", unsafe_allow_html=True)
+        # Tab 3: CSV Export
+        with tabs[2]:
+            st.markdown("<div class='card'>", unsafe_allow_html=True)
+            st.markdown("### Download Data")
+            if structured_data:
+                csv = pd.DataFrame(structured_data).to_csv(index=False).encode('utf-8')
+                st.download_button("📥 Download CSV", csv, f"{res_record_type}_data.csv", "text/csv", key='dl_csv_tab')
+                st.markdown("### FHIR Resource")
+                st.download_button("📥 Download FHIR JSON", fhir_json, "fhir_resource.json", "application/json", key='dl_json_tab')
+            else:
+                st.info("No data to export.")
+            st.markdown("</div>", unsafe_allow_html=True)
 
-                # Tab 3: CSV Export
-                with tabs[2]:
-                    st.markdown("<div class='card'>", unsafe_allow_html=True)
-                    st.markdown("### Download Data")
-                    st.markdown("Export the structured findings for external analysis.")
-                    
-                    if structured_data:
-                        csv = pd.DataFrame(structured_data).to_csv(index=False).encode('utf-8')
-                        st.download_button(
-                            "📥 Download CSV",
-                            csv,
-                            f"{record_type}_data.csv",
-                            "text/csv",
-                            key='dl_csv_tab'
-                        )
-                        
-                        st.markdown("### FHIR Resource")
-                        st.download_button(
-                            "📥 Download FHIR JSON",
-                            fhir_json,
-                            "fhir_resource.json",
-                            "application/json",
-                            key='dl_json_tab'
-                        )
-                    else:
-                        st.info("No data to export.")
-                    st.markdown("</div>", unsafe_allow_html=True)
-
-                # Tab 4: Raw Text (Conditional)
-                if show_logs:
-                    with tabs[3]:
-                        st.markdown("<div class='card'>", unsafe_allow_html=True)
-                        st.markdown("**System Logs & Raw OCR**")
-                        st.text_area("Raw Output", raw_text, height=300)
-                        st.audio("https://upload.wikimedia.org/wikipedia/commons/b/b9/Beep09.ogg") # Subtle beep for 'log access' effect? Optional.
-                        st.caption(f"Confidence Score: {overall_confidence}%")
-                        st.markdown("</div>", unsafe_allow_html=True)
+        # Tab 4: Raw Text
+        if show_logs:
+            with tabs[3]:
+                st.markdown("<div class='card'>", unsafe_allow_html=True)
+                st.markdown("**System Logs & Raw OCR**")
+                st.text_area("Raw Output", raw_text, height=300)
+                st.caption(f"Confidence Score: {overall_confidence}%")
+                st.markdown("</div>", unsafe_allow_html=True)
 
 if __name__ == "__main__":
     main()
