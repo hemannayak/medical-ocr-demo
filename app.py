@@ -225,17 +225,37 @@ def main():
                 
                 # --- CONTROL BAR ---
                 # "3. Structured Output" Header
-                # Layout: Header | [Review Logs] [New Scan] [Refresh]
+                # Layout: Header | [Confidence Badge] | [Review Logs] [New Scan] [Refresh]
                 
-                c1, c2, c3, c4 = st.columns([2, 1, 1, 0.5])
+                c1, c2, c3, c4, c5 = st.columns([1.5, 1.5, 0.8, 0.8, 0.4])
                 with c1:
                      st.subheader("3. Structured Output")
                 with c2:
-                     show_logs = st.toggle("Review Logs", value=False)
+                     # Confidence Badge
+                     if overall_confidence > 80:
+                         conf_color = "green"
+                         conf_label = "High Confidence"
+                     elif overall_confidence > 50:
+                         conf_color = "orange"
+                         conf_label = "Review Needed"
+                     else:
+                         conf_color = "red"
+                         conf_label = "Low (Handwritten?)"
+                     
+                     st.markdown(
+                         f"""
+                         <div style='background-color: rgba(0,0,0,0.05); border-radius: 6px; padding: 4px 10px; display: inline-block; border: 1px solid #ddd;'>
+                            <span style='font-size: 0.9rem; color: {conf_color}; font-weight: 600;'>{overall_confidence}% {conf_label}</span>
+                         </div>
+                         """, 
+                         unsafe_allow_html=True
+                     )
                 with c3:
+                     show_logs = st.toggle("Review Logs", value=False)
+                with c4:
                      if st.button("New Scan", type="secondary"):
                          st.experimental_rerun()
-                with c4:
+                with c5:
                      if st.button("↺"):
                          st.experimental_rerun()
 
