@@ -26,24 +26,24 @@ def preprocess_image(image):
         # Let's ensure standard BGR format for consistency.
         image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
 
-    # 1. Grayscale
+    # 1. Resize (Upscale) if image is too small
+    # Tesseract works best with text height > 30px.
+    height, width = image.shape[:2]
+    if width < 1500:
+        scale_factor = 2
+        image = cv2.resize(image, None, fx=scale_factor, fy=scale_factor, interpolation=cv2.INTER_CUBIC)
+
+    # 2. Grayscale
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
-    # 2. Noise Removal (Blurring slightly to reduce speckles)
-    blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+    # 3. Noise Removal (Minimal)
+    # Using median blur to remove salt-and-pepper noise without blurring edges too much
+    processed = cv2.medianBlur(gray, 3)
 
-    # 3. Adaptive Thresholding
-    # This keeps text thick and removes shadows/uneven lighting
-    thresh = cv2.adaptiveThreshold(
-        blurred, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 11, 2
-    )
-
-    # 4. (Optional) Dilation/Erosion to fix broken text
-    # kernel = np.ones((1, 1), np.uint8)
-    # processed = cv2.dilate(thresh, kernel, iterations=1)
-    # processed = cv2.erode(processed, kernel, iterations=1)
-    
-    processed = thresh
+    # NOTE: We are SKIPPING manual Adaptive Thresholding (Binarization)
+    # Tesseract 4.0+ (LSTM) handles grayscale images very well.
+    # Manual thresholding often causes "jagged" text or degrades quality if lighting is uneven,
+    # which users might perceive as "compression" or "low quality".
 
     # Convert back to PIL Image for Pytesseract
     return Image.fromarray(processed)

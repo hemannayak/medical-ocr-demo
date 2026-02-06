@@ -57,7 +57,9 @@ def extract_text_from_pdf(pdf_file):
         
         for page_num in range(len(doc)):
             page = doc.load_page(page_num)
-            pix = page.get_pixmap()
+            # Use higher resolution for OCR (300 DPI approx)
+            matrix = fitz.Matrix(3, 3)
+            pix = page.get_pixmap(matrix=matrix)
             img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
             
             result = extract_text_from_image(img, preprocess=True)
