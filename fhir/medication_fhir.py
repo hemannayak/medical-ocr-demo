@@ -2,6 +2,8 @@ import json
 import datetime
 import uuid
 
+from utils.medical_mappings import get_snomed_code
+
 def build_medication_request(structured_data_list, patient_info=None):
     """
     Converts list of prescription entries into FHIR R4 MedicationRequest Bundle or list.
@@ -42,6 +44,9 @@ def build_medication_request(structured_data_list, patient_info=None):
         
         medication_display = f"{medicine} {strength}".strip()
         
+        # Get SNOMED Code
+        snomed = get_snomed_code(medicine)
+        
         resource = {
             "resourceType": "MedicationRequest",
             "id": resource_id,
@@ -58,8 +63,8 @@ def build_medication_request(structured_data_list, patient_info=None):
                 "coding": [
                     {
                         "system": "http://snomed.info/sct",
-                        "code": "Unknown", 
-                        "display": medication_display
+                        "code": snomed['code'], 
+                        "display": snomed['display']
                     }
                 ]
             },

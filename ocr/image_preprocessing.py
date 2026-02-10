@@ -36,14 +36,23 @@ def preprocess_image(image):
     # 2. Grayscale
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
-    # 3. Noise Removal (Minimal)
-    # Using median blur to remove salt-and-pepper noise without blurring edges too much
-    processed = cv2.medianBlur(gray, 3)
+    # 3. Noise Removal & Thresholding
+    # Gaussian Blur to remove noise
+    blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+    
+    # Adaptive Thresholding (Better for varying lighting conditions)
+    # This creates a binary image (black text on white background)
+    thresh = cv2.adaptiveThreshold(
+        blurred, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 11, 2
+    )
 
-    # NOTE: We are SKIPPING manual Adaptive Thresholding (Binarization)
-    # Tesseract 4.0+ (LSTM) handles grayscale images very well.
-    # Manual thresholding often causes "jagged" text or degrades quality if lighting is uneven,
-    # which users might perceive as "compression" or "low quality".
-
-    # Convert back to PIL Image for Pytesseract
-    return Image.fromarray(processed)
+    # Optional: Morphological operations to remove small noise or connect broken text
+    # kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (2, 2))
+    # processed = cv2.morphologyEx(thresh, cv2.MORPH_OPEN, kernel)
+    
+    # Check if image is inverted (white text on black background) - simpler check
+    # If majority of pixels are black (0), it might need inversion for Tesseract which prefers black text on white
+    # Tesseract 4+ often handles this automatically, but enforcing standard can help.
+    # For now, let's stick to the threshold result which usually gives black text on white if the source was standard document.
+    
+    return Image.fromarray(thresh)

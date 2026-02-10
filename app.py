@@ -9,6 +9,7 @@ from ocr import ocr_engine
 from nlp import prescription_parser, lab_report_parser
 from fhir import medication_fhir, observation_fhir
 from utils import helpers
+from utils.medical_mappings import get_snomed_code, get_loinc_code
 
 # --- PROMPT: UI/UX DESIGN ---
 # Premium Medical SaaS Theme
@@ -174,9 +175,11 @@ def main():
                     st.image(image_to_process, caption="Preview", width=400)
                     
         else: # Camera
-            camera_image = st.camera_input("Take a clear photo")
+             # Using file_uploader allows mobile devices to use their native camera app
+            camera_image = st.file_uploader("Take a photo using your device camera", type=["jpg", "jpeg", "png"])
             if camera_image:
                 image_to_process = Image.open(camera_image)
+                st.image(image_to_process, caption="Captured Image", width=400)
                 st.success("📸 Image Captured")
         
         # Sample Data Logic (Hidden unless empty)
@@ -251,20 +254,34 @@ def main():
                 if record_type == "Prescription":
                     parsed_result = prescription_parser.parse_prescription(raw_text)
                     structured_data = parsed_result['results']
+                    
+                    # Enrich with SNOMED Codes for Display
+                    for item in structured_data:
+                        code_data = get_snomed_code(item['medicine'])
+                        item['snomed_code'] = code_data['code']
+                        item['standard_name'] = code_data['display']
+                        
                     patient_info = parsed_result['patient_info']
                     doctor_info = parsed_result.get('doctor_info')
                     fhir_json = medication_fhir.build_medication_request(structured_data, patient_info)
-                    display_cols = ['medicine', 'strength', 'frequency', 'duration', 'confidence']
+                    display_cols = ['medicine', 'strength', 'frequency', 'duration', 'snomed_code', 'standard_name', 'confidence']
                 else: # Lab Report
                     parsed_result = lab_report_parser.parse_lab_report(raw_text)
                     structured_data = parsed_result['results']
+                    
+                    # Enrich with LOINC Codes for Display
+                    for item in structured_data:
+                        code_data = get_loinc_code(item['test_name'])
+                        item['loinc_code'] = code_data['code']
+                        item['standard_name'] = code_data['display']
+
                     patient_info = parsed_result['patient_info']
                     # Lab reports might not have full doctor info structure yet, but we can map ref_by
                     if patient_info.get('ref_by') != 'Unknown':
                          doctor_info = {'name': patient_info.get('ref_by'), 'qualification': 'Unknown', 'specialization': 'Unknown'}
                     
                     fhir_json = observation_fhir.build_observation(structured_data, patient_info)
-                    display_cols = ['test_name', 'value', 'unit', 'reference_range', 'flag', 'confidence']
+                    display_cols = ['test_name', 'value', 'unit', 'reference_range', 'loinc_code', 'standard_name', 'flag', 'confidence']
                 
                 # Store in Session State
                 st.session_state['digitized_data'] = {
